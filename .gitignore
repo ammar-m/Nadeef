@@ -1,0 +1,12 @@
+# SwiftPM / Xcode
+.build/
+.swiftpm/
+*.xcodeproj/xcuserdata/
+DerivedData/
+
+# Built app and release archives (publish these in GitHub Releases instead)
+*.app/
+*.zip
+assets/*.iconset/
+
+.DS_Store
