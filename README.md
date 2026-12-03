@@ -52,6 +52,16 @@ shows what's eating your CPU and RAM, and lists every open port so you can close
   - حاويات Docker: `docker stop`، وبياناتها ما تنحذف.
 - فلاتر: سيرفرات تطوير / قواعد بيانات / Docker / تطبيقات / النظام.
 
+### ✨ أيقونة شريط القوائم
+نظيف يشتغل في الخلفية، وله أيقونة صغيرة ✨ فوق في شريط القوائم. لما تقفل النافذة يختفي من الـ Dock ويظل شغّال.
+لما تضغط الأيقونة تنفتح لك لوحة صغيرة فيها:
+- **المعالج والرام والمساحة الفاضية**، والأرقام تتحدث كل 3 ثواني من النظام مباشرة.
+- **أكثر 5 برامج استهلاكاً** للرام أو المعالج.
+- **سيرفرات التطوير وقواعد البيانات الشغالة** مع البورت، وزر يفتحها في المتصفح.
+- قفل أي برنامج أو سيرفر بضغطتين (الأولى تطلع لك «متأكد؟»)، وزر «اقفل الكل» للسيرفرات.
+- **اختصارات** تفتح التنظيف أو الاستهلاك أو البورتات.
+- **خيارات:** «يشتغل مع تشغيل الجهاز»، و«ابدأ في الخلفية بدون نافذة»، وإيش يطلع جنب الأيقونة (الأيقونة بس، أو معها نسبة الرام، أو نسبة المعالج).
+
 ---
 
 ## الأمان
@@ -131,6 +141,7 @@ Sources/Nadeef/
   PortsView.swift      واجهة البورتات
   Processes.swift      قراءة الاستهلاك (top/ps) وتجميع العمليات حسب التطبيق
   ProcessesView.swift  واجهة الاستهلاك
+  MenuBar.swift        أيقونة شريط القوائم ولوحتها، وقراءة المعالج والرام، والتشغيل مع الجهاز
   Schedule.swift       التنظيف التلقائي الأسبوعي (LaunchAgent)
   Shell.swift          تشغيل الأوامر وأدوات مساعدة
 assets/                الأيقونة وسكربت رسمها
@@ -146,6 +157,7 @@ cleanup-caches.sh      نسخة سطر الأوامر
 
 - **Clean**: safe cleanup of developer caches and old project build folders. Every item is colour-coded by risk and explains what it is and what happens if you delete it.
 - **Usage**: live CPU and RAM per app, grouped like Activity Monitor, with filters and quit / force quit.
+- **Menu bar**: runs in the background with a ✨ icon; a drop-down panel shows CPU, RAM, disk, top apps and running dev servers you can close.
 - **Ports**: every listening TCP port, with the app, language, framework and project folder. You can close one, a selection, or all of them, the right way for each kind (process, Homebrew service, Docker container).
 
 It needs no `sudo`, never touches system files, and shows a confirmation before any delete. Build it with `./build-app.sh --install` (macOS 14+, Swift 5.9+).

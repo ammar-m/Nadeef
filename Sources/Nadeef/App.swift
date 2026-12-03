@@ -3,18 +3,14 @@ import AppKit
 
 @main
 struct NadeefApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var store = Store()
     @StateObject private var ports = PortStore()
     @StateObject private var procs = ProcStore()
-
-    init() {
-        // a SwiftPM binary needs this to show up as a normal app with a Dock icon
-        NSApplication.shared.setActivationPolicy(.regular)
-        NSApplication.shared.activate(ignoringOtherApps: true)
-    }
+    @StateObject private var monitor = SysMonitor()
 
     var body: some Scene {
-        WindowGroup("نظيف") {
+        Window("نظيف", id: "main") {
             ContentView()
                 .environmentObject(store)
                 .environmentObject(ports)
@@ -23,6 +19,51 @@ struct NadeefApp: App {
         }
         .defaultSize(width: 1080, height: 780)
         .commands { CommandGroup(replacing: .newItem) {} }
+
+        // the small icon at the top of the screen; it keeps running after the window is closed
+        MenuBarExtra {
+            MenuPanel()
+                .environmentObject(monitor)
+                .environmentObject(ports)
+                .environmentObject(procs)
+                .environment(\.layoutDirection, .rightToLeft)
+        } label: {
+            MenuBarLabel().environmentObject(monitor)
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ note: Notification) {
+        if UserDefaults.standard.bool(forKey: "startHidden") {
+            // start in the menu bar only
+            DispatchQueue.main.async {
+                NSApp.windows.filter(Self.isMainWindow).forEach { $0.close() }
+                NSApp.setActivationPolicy(.accessory)
+            }
+        } else {
+            NSApp.setActivationPolicy(.regular)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        // closing the window keeps Nadeef in the menu bar and takes it out of the Dock
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { n in
+            guard let w = n.object as? NSWindow, Self.isMainWindow(w) else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                if !NSApp.windows.contains(where: { Self.isMainWindow($0) && $0.isVisible }) {
+                    NSApp.setActivationPolicy(.accessory)
+                }
+            }
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// Clicking the Dock icon brings the window back.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool { true }
+
+    static func isMainWindow(_ w: NSWindow) -> Bool {
+        w.identifier?.rawValue.hasPrefix("main") == true
     }
 }
 
