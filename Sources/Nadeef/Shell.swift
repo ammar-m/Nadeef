@@ -35,8 +35,16 @@ enum Shell {
         run(["/bin/bash", "-c", script, "bash"] + args)
     }
 
+    nonisolated(unsafe) private static var hasCache: [String: Bool] = [:]
+    private static let hasLock = NSLock()
+
+    /// Whether a tool is installed (remembered, so polling doesn't start a shell every time).
     static func has(_ tool: String) -> Bool {
-        bash("command -v \"$1\" >/dev/null 2>&1", [tool]).code == 0
+        hasLock.lock(); defer { hasLock.unlock() }
+        if let v = hasCache[tool] { return v }
+        let v = bash("command -v \"$1\" >/dev/null 2>&1", [tool]).code == 0
+        hasCache[tool] = v
+        return v
     }
 
     static func exists(_ path: String) -> Bool {

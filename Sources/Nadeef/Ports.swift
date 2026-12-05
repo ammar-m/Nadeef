@@ -288,7 +288,19 @@ final class PortStore: ObservableObject {
         return (.other, nil)
     }
 
+    /// `brew services` starts Ruby and takes a second or two of CPU, so keep its answer for a minute.
+    nonisolated(unsafe) private static var brewCache: (at: Date, map: [Int32: String])?
+    nonisolated private static let brewLock = NSLock()
+
     nonisolated static func brewServicesByPid() -> [Int32: String] {
+        brewLock.lock(); defer { brewLock.unlock() }
+        if let c = brewCache, Date().timeIntervalSince(c.at) < 60 { return c.map }
+        let map = loadBrewServices()
+        brewCache = (Date(), map)
+        return map
+    }
+
+    nonisolated private static func loadBrewServices() -> [Int32: String] {
         guard Shell.has("brew") else { return [:] }
         let data = Data(Shell.run(["brew", "services", "info", "--all", "--json"]).out.utf8)
         guard let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [:] }

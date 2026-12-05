@@ -16,10 +16,34 @@ final class SysMonitor: ObservableObject {
     private var lastTicks: (busy: UInt64, total: UInt64)?
     private var timer: Timer?
 
+    /// True while the drop-down panel is on screen.
+    var panelOpen = false { didSet { updateTimer() } }
+
     init() {
         sample()
-        timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.sample() }
+        updateTimer()
+        // the menu bar style lives in UserDefaults; start or stop the timer when it changes
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.updateTimer() }
+        }
+    }
+
+    /// Only tick when someone can see the numbers: the panel is open, or the icon shows RAM/CPU.
+    /// With just the icon and the panel closed, Nadeef does nothing at all in the background.
+    private func updateTimer() {
+        let style = UserDefaults.standard.string(forKey: "menuLabel") ?? MenuLabelStyle.icon.rawValue
+        let needed = panelOpen || style != MenuLabelStyle.icon.rawValue
+        if needed, timer == nil {
+            sample()
+            let t = Timer(timeInterval: panelOpen ? 3 : 5, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.sample() }
+            }
+            t.tolerance = 1          // lets macOS batch the wakeups with others
+            RunLoop.main.add(t, forMode: .common)
+            timer = t
+        } else if !needed, let t = timer {
+            t.invalidate()
+            timer = nil
         }
     }
 
@@ -41,7 +65,8 @@ final class SysMonitor: ObservableObject {
             let idle = UInt64(load.cpu_ticks.2), nice = UInt64(load.cpu_ticks.3)
             let busy = user + sys + nice, total = busy + idle
             if let last = lastTicks, total > last.total {
-                cpu = Double(busy - last.busy) / Double(total - last.total) * 100
+                let v = (Double(busy - last.busy) / Double(total - last.total) * 100).rounded()
+                if v != cpu { cpu = v }
             }
             lastTicks = (busy, total)
         }
@@ -57,13 +82,17 @@ final class SysMonitor: ObservableObject {
         if vkr == KERN_SUCCESS {
             let page = Int64(vm_kernel_page_size)
             let app = Int64(vm.internal_page_count) - Int64(vm.purgeable_count)
-            memCompressed = Int64(vm.compressor_page_count) * page
-            memUsed = (app + Int64(vm.wire_count) + Int64(vm.compressor_page_count)) * page
+            let comp = Int64(vm.compressor_page_count) * page
+            let used = (app + Int64(vm.wire_count) + Int64(vm.compressor_page_count)) * page
+            let step = memTotal / 1000      // ignore changes under 0.1%
+            if abs(comp - memCompressed) > step { memCompressed = comp }
+            if abs(used - memUsed) > step { memUsed = used }
         }
 
         if let v = try? URL(fileURLWithPath: NSHomeDirectory())
             .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]) {
-            diskFree = v.volumeAvailableCapacityForImportantUsage ?? 0
+            let free = v.volumeAvailableCapacityForImportantUsage ?? 0
+            if abs(free - diskFree) > 50_000_000 { diskFree = free }
         }
     }
 }
@@ -119,6 +148,7 @@ struct MenuPanel: View {
     @State private var loginOn = LoginItem.isOn
     @AppStorage("startHidden") private var startHidden = false
     @State private var loginError: String?
+    @State private var isOpen = false
 
     var topApps: [ProcGroup] {
         let list = procs.groups.filter { $0.kind != .system }
@@ -251,9 +281,12 @@ struct MenuPanel: View {
         }
         .padding(14)
         .frame(width: 380)
-        .task {
-            // refresh while the panel is open
-            mon.sample()
+        // MenuBarExtra keeps this view alive after the panel closes, so .task alone would keep
+        // running `top`, `lsof`, `brew` … forever. Watch the panel's window instead.
+        .background(PanelVisibility { isOpen = $0 })
+        .onChange(of: isOpen) { _, open in mon.panelOpen = open }
+        .task(id: isOpen) {
+            guard isOpen else { return }
             async let p: Void = ports.refresh()
             async let q: Void = procs.refresh()
             _ = await (p, q)
@@ -282,6 +315,41 @@ struct MenuPanel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(8)
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// Reports whether the window holding this view is open (the menu bar panel is key while shown).
+struct PanelVisibility: NSViewRepresentable {
+    let onChange: (Bool) -> Void
+
+    func makeNSView(context: Context) -> Watcher { Watcher(onChange) }
+    func updateNSView(_ v: Watcher, context: Context) {}
+
+    final class Watcher: NSView {
+        let onChange: (Bool) -> Void
+        private var tokens: [NSObjectProtocol] = []
+        init(_ f: @escaping (Bool) -> Void) { onChange = f; super.init(frame: .zero) }
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            tokens.forEach(NotificationCenter.default.removeObserver)
+            tokens = []
+            guard let w = window else { report(false); return }
+            let nc = NotificationCenter.default
+            for (name, open) in [(NSWindow.didBecomeKeyNotification, true),
+                                 (NSWindow.didResignKeyNotification, false),
+                                 (NSWindow.willCloseNotification, false)] {
+                tokens.append(nc.addObserver(forName: name, object: w, queue: .main) { [weak self] _ in self?.report(open) })
+            }
+            report(w.isKeyWindow && w.isVisible)
+        }
+
+        private func report(_ open: Bool) {
+            DispatchQueue.main.async { self.onChange(open) }
+        }
+
+        deinit { tokens.forEach(NotificationCenter.default.removeObserver) }
     }
 }
 
