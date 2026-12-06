@@ -122,7 +122,7 @@ struct ProcessesView: View {
     }
 
     var bottomBar: some View {
-        let sel = procs.selected
+        let sel = filtered.filter { $0.selected && $0.canClose }   // only rows on screen
         return HStack(spacing: 14) {
             if procs.busy {
                 ProgressView().controlSize(.small); Text("جاري القفل…")

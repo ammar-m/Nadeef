@@ -116,8 +116,9 @@ final class PortStore: ObservableObject {
     func setSelected(_ id: String, _ on: Bool) {
         if let i = entries.firstIndex(where: { $0.id == id }) { entries[i].selected = on }
     }
-    func selectAll(_ on: Bool) {
-        for i in entries.indices where entries[i].canClose { entries[i].selected = on }
+    /// Selects exactly these entries and clears the rest.
+    func select(only ids: Set<String>) {
+        for i in entries.indices { entries[i].selected = entries[i].canClose && ids.contains(entries[i].id) }
     }
 
     func refresh() async {

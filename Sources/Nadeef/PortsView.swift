@@ -125,7 +125,8 @@ struct PortsView: View {
 
     var bottomBar: some View {
         let closable = filtered.filter(\.canClose)
-        let sel = ports.selected
+        // only what's on screen counts: a row hidden by the filter or search is never closed
+        let sel = closable.filter(\.selected)
         return HStack(spacing: 14) {
             if ports.busy {
                 ProgressView().controlSize(.small); Text("جاري القفل…")
@@ -137,7 +138,7 @@ struct PortsView: View {
             Toggle("أظهر برامج النظام", isOn: $showSystem).toggleStyle(.checkbox)
             Spacer()
             Button(sel.count == closable.count && !closable.isEmpty ? "إلغاء التحديد" : "حدّد الكل") {
-                ports.selectAll(!(sel.count == closable.count))
+                ports.select(only: sel.count == closable.count ? [] : Set(closable.map(\.id)))
             }
             .disabled(closable.isEmpty || ports.busy)
             Button(role: .destructive) { confirm = closable; showConfirm = true } label: {
