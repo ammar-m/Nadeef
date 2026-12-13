@@ -24,6 +24,8 @@ type Config struct {
 	TelegramToken string
 	TelegramChat  string
 	Listen        string
+	Web           bool
+	WebPassword   string
 
 	ProjectRoots []string
 	ProjectDays  int
@@ -53,6 +55,7 @@ func defaultConfig() Config {
 		ProjectRoots: []string{"/srv", "/var/www", "/opt", "/home", "/root"},
 		ProjectDays:  30,
 		JournalMax:   "500M",
+		Web:          true,
 	}
 }
 
@@ -115,6 +118,10 @@ func LoadConfig() Config {
 			c.TelegramChat = v
 		case "listen":
 			c.Listen = v
+		case "web":
+			c.Web = v != "off" && v != "false" && v != "no" && v != "0"
+		case "web_password":
+			c.WebPassword = v
 		case "project_roots":
 			c.ProjectRoots = strings.Fields(v)
 		case "project_days":
@@ -165,8 +172,13 @@ disk_percent = 90
 # telegram_token = 123456:ABC...
 # telegram_chat = 123456789
 
-# لـ Grafana / Prometheus (اختياري): يفتح /metrics و /api/series و /api/incidents
+# صفحة ويب للحوادث والسجل + /metrics لـ Grafana (اختياري، مقفول افتراضياً)
+# افتحها من جهازك بـ: ssh -L 9877:127.0.0.1:9877 server  ثم http://localhost:9877
 # listen = 127.0.0.1:9877
+# لو تبي /metrics بس بدون الصفحة:
+# web = off
+# لو فتحتها للشبكة (listen = 0.0.0.0:9877) حط كلمة سر (اسم المستخدم: nadeef)
+# web_password = غيّرني
 
 # وين مشاريعك (لـ clean --projects)
 project_roots = /srv /var/www /opt /home /root

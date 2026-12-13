@@ -356,20 +356,10 @@ func cmdWhy(cfg Config, args []string) error {
 	if err != nil {
 		return err
 	}
-	samples := LoadSamples(cfg.DataDir, at.Add(-11*time.Minute), at.Add(2*time.Minute))
-	var now *Sample
-	hist := make([]*Sample, 0, len(samples))
-	for k := range samples {
-		s := &samples[k]
-		if s.T <= at.Unix()+30 {
-			now = s
-			hist = append(hist, s)
-		}
+	now, hist, err := loadMoment(cfg.DataDir, at)
+	if err != nil {
+		return err
 	}
-	if now == nil {
-		return fmt.Errorf("ما عندي سجل حول %s", at.Format("2006-01-02 15:04"))
-	}
-	hist = hist[:len(hist)-1]
 	fmt.Printf("السيرفر الساعة %s\n\n", now.Time().Format("2006-01-02 15:04:05"))
 	printSystem(now, cfg)
 	for _, i := range incs {
@@ -381,17 +371,9 @@ func cmdWhy(cfg Config, args []string) error {
 			fmt.Printf("\n⚠️ كانت فيه حادثة: %s — %s\n", i.ID, i.Summary)
 		}
 	}
-	kinds := []string{"mem", "cpu"}
-	if now.CPU > now.MemPct() {
-		kinds = []string{"cpu", "mem"}
-	}
-	if now.PSI.IOFull >= 5 || now.IOW >= 10 {
-		kinds = append([]string{"io"}, kinds...)
-	}
-	level := map[string]float64{"cpu": now.CPU / 30, "mem": now.MemPct() / 60, "io": 1}
-	for _, k := range kinds {
+	for _, k := range momentKinds(now) {
 		fmt.Printf("\n%s:\n", kindName(k))
-		if level[k] < 1 {
+		if !underPressure(k, now) {
 			fmt.Println("  عادي، ما كان عليه ضغط. أكثر شي:")
 			printTop(now, k, 3)
 			continue
@@ -402,4 +384,44 @@ func cmdWhy(cfg Config, args []string) error {
 		}
 	}
 	return nil
+}
+
+// loadMoment returns the sample nearest to `at` and the ~10 minutes before it.
+func loadMoment(dir string, at time.Time) (*Sample, []*Sample, error) {
+	samples := LoadSamples(dir, at.Add(-11*time.Minute), at.Add(2*time.Minute))
+	var now *Sample
+	hist := make([]*Sample, 0, len(samples))
+	for k := range samples {
+		s := &samples[k]
+		if s.T <= at.Unix()+30 {
+			now = s
+			hist = append(hist, s)
+		}
+	}
+	if now == nil {
+		return nil, nil, fmt.Errorf("ما عندي سجل حول %s", at.Format("2006-01-02 15:04"))
+	}
+	return now, hist[:len(hist)-1], nil
+}
+
+// momentKinds orders the resources to explain, the most loaded first.
+func momentKinds(s *Sample) []string {
+	kinds := []string{"mem", "cpu"}
+	if s.CPU > s.MemPct() {
+		kinds = []string{"cpu", "mem"}
+	}
+	if s.PSI.IOFull >= 5 || s.IOW >= 10 {
+		kinds = append([]string{"io"}, kinds...)
+	}
+	return kinds
+}
+
+func underPressure(kind string, s *Sample) bool {
+	switch kind {
+	case "cpu":
+		return s.CPU >= 30
+	case "mem":
+		return s.MemPct() >= 60
+	}
+	return true
 }

@@ -74,23 +74,9 @@ func serveHTTP(cfg Config) {
 	})
 	mux.HandleFunc("/api/series", func(w http.ResponseWriter, r *http.Request) {
 		from, to := rangeFromQuery(r)
-		type row struct {
-			Time   string  `json:"time"`
-			CPU    float64 `json:"cpu"`
-			Mem    float64 `json:"mem_percent"`
-			Swap   uint64  `json:"swap_bytes"`
-			PSIMem float64 `json:"pressure_mem"`
-			PSIIO  float64 `json:"pressure_io"`
-			PSICPU float64 `json:"pressure_cpu"`
-			TopCPU string  `json:"top_cpu"`
-			TopMem string  `json:"top_mem"`
-		}
-		var out []row
-		for _, s := range LoadSamples(cfg.DataDir, from, to) {
-			tc, tm := topNames(&s)
-			out = append(out, row{time.Unix(s.T, 0).UTC().Format(time.RFC3339), s.CPU, round1(s.MemPct()), s.SwapU, s.PSI.Mem, s.PSI.IO, s.PSI.CPU, tc, tm})
-		}
-		writeJSON(w, out)
+		points := 600
+		fmt.Sscan(r.URL.Query().Get("points"), &points)
+		writeJSON(w, series(LoadSamples(cfg.DataDir, from, to), points))
 	})
 	mux.HandleFunc("/api/incidents", func(w http.ResponseWriter, r *http.Request) {
 		from, to := rangeFromQuery(r)
@@ -116,8 +102,17 @@ func serveHTTP(cfg Config) {
 		sort.Slice(out, func(a, b int) bool { return out[a].Start > out[b].Start })
 		writeJSON(w, out)
 	})
-	log.Println("HTTP على", cfg.Listen, "(/metrics /api/series /api/incidents /api/now)")
-	if err := http.ListenAndServe(cfg.Listen, mux); err != nil {
+	if cfg.Web {
+		addWeb(cfg, mux)
+	}
+	var h http.Handler = mux
+	if cfg.WebPassword != "" {
+		h = basicAuth(cfg.WebPassword, mux)
+	} else if !strings.HasPrefix(cfg.Listen, "127.") && !strings.HasPrefix(cfg.Listen, "localhost") && !strings.HasPrefix(cfg.Listen, "[::1]") {
+		log.Println("⚠️ الصفحة مفتوحة للشبكة بدون كلمة سر — حط web_password في الإعدادات")
+	}
+	log.Printf("HTTP على http://%s (/metrics /api/series /api/incidents /api/now)", cfg.Listen)
+	if err := http.ListenAndServe(cfg.Listen, h); err != nil {
 		log.Println("http:", err)
 	}
 }
