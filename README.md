@@ -64,6 +64,12 @@ shows what's eating your CPU and RAM, and lists every open port so you can close
 
 ---
 
+## 🐧 نسخة السيرفرات (Linux)
+
+في مجلد [`linux/`](linux/) نسخة سطر أوامر للسيرفرات. تسجّل تاريخ الاستهلاك، وكل مرة ينضغط فيها السيرفر تسجّل **مين السبب وليش**، وتنظّف Docker والكاش، وتعرض البورتات. وتشتغل مع Grafana. التفاصيل في [linux/README.md](linux/README.md).
+
+---
+
 ## الأمان
 
 - **ما يحتاج `sudo`**، ولا يلمس ملفات النظام.
