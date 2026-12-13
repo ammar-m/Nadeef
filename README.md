@@ -4,12 +4,13 @@
 
 # Nadeef · نظيف
 
-**منظّف الماك للمطوّرين — تنظيف، استهلاك، وبورتات، في تطبيق واحد عربي وواضح.**
+**منظّف الماك للمطوّرين، ومراقب السيرفرات — تنظيف، استهلاك، وبورتات، وسجل يقول لك ليش انضغط السيرفر.**
 
 A native macOS app (SwiftUI, Arabic UI) that cleans developer caches safely,
-shows what's eating your CPU and RAM, and lists every open port so you can close it.
+shows what's eating your CPU and RAM, and lists every open port so you can close it —
+plus a Linux server edition that keeps a history and explains every slowdown.
 
-![macOS 14+](https://img.shields.io/badge/macOS-14%2B-blue) ![Swift 5.9](https://img.shields.io/badge/Swift-5.9-orange) ![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-lightgrey)
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-blue) ![Swift 5.9](https://img.shields.io/badge/Swift-5.9-orange) ![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-lightgrey) ![Linux](https://img.shields.io/badge/Linux-servers-yellow) ![Go](https://img.shields.io/badge/Go-1.22-00ADD8)
 
 </div>
 
@@ -61,6 +62,52 @@ shows what's eating your CPU and RAM, and lists every open port so you can close
 - قفل أي برنامج أو سيرفر بضغطتين (الأولى تطلع لك «متأكد؟»)، وزر «اقفل الكل» للسيرفرات.
 - **اختصارات** تفتح التنظيف أو الاستهلاك أو البورتات.
 - **خيارات:** «يشتغل مع تشغيل الجهاز»، و«ابدأ في الخلفية بدون نافذة»، وإيش يطلع جنب الأيقونة (الأيقونة بس، أو معها نسبة الرام، أو نسبة المعالج).
+
+---
+
+## 🐧 نسخة السيرفرات (Linux)
+
+في مجلد [`linux/`](linux/) نسخة للسيرفرات: ملف واحد (Go، بدون أي مكتبات، حوالي 7 MB)، تنسخه للسيرفر وتثبّته بأمر واحد. فكرتها: **لما السيرفر يبطأ أو يطيح، تعرف بعدين وش صار وليش.** التفاصيل الكاملة في [linux/README.md](linux/README.md).
+
+### إيش تسوي؟
+
+- **سجل كامل:** تقرأ المعالج والرام والـ swap والقرص وضغط النظام (PSI) كل 5 ثواني، مع أكثر البرامج والحاويات والخدمات استهلاكاً. تحفظ السجل 30 يوم (2–3 MB لليوم تقريباً بعد الضغط).
+- **حوادث مع السبب:** لما ينضغط الرام أو المعالج أو القرص، أو النظام يقتل برنامج (OOM)، تسجّل حادثة وتقول **مين السبب وإيش تغيّر عن قبل 5 دقايق**. مثلاً:
+  - «حاوية api: 3.1 GB — زاد 1.9 GB خلال 5 دقايق، يزيد باستمرار وما ينزل — غالباً تسريب ذاكرة»
+  - «pg_dump: 70% من المعالج — بدأ فجأة، يبان إنه نسخة احتياطية»
+  - «php-fpm: عدد العمليات زاد من 4 إلى 40»
+  - «انقتل node لأنه وصل حد الرام حق الحاوية (memory limit) — مو الجهاز كامل»
+
+  وقت الضغط تحفظ كل قراءة، مع الثلاث دقايق اللي قبلها.
+- **تعرف مين كل برنامج:** حاوية Docker (باسمها)، أو خدمة systemd، أو برنامج عادي، ومن أي مجلد مشروع شغّال (حتى لو تحت pm2).
+- **صفحة ويب اختيارية** تغنيك عن Grafana: الحالة الحين، ورسم للسجل والحوادث عليه بالأحمر (اضغط أي نقطة وتقول لك وش كان يصير)، وقائمة الحوادث بأسبابها. بالعربي، وفيها وضع فاتح وداكن، وتشتغل على الجوال، وما تحمّل شي من الإنترنت. وفيها كلمة سر اختيارية.
+- **تنبيهات** على Slack أو Discord أو Telegram، ومعها السبب.
+- **Grafana:** `/metrics` لـ Prometheus، أو JSON مباشرة لإضافة Infinity (الرسم + الحوادث كـ annotations).
+- **تنظيف آمن:** Docker build cache، والصور بدون اسم، وjournald، والسجلات القديمة، وكاش apt و npm و pip وغيرها لكل المستخدمين. ومخلّفات المشاريع القديمة **اللي مو شغّالة بس**. أول شي تقرير، وما تحذف إلا مع `--yes`. الـ volumes والحاويات والصور اللي لها اسم ما تلمسها أبداً.
+- **البورتات:** مين فاتح كل بورت، وهل هو مفتوح للشبكة ولا محلي، وتقفله بالطريقة الصح (docker stop، أو systemctl stop، أو SIGTERM).
+- **خفيفة:** حوالي 12 MB رام، والمعالج تقريباً ما تلمسه.
+
+### التثبيت
+
+```bash
+cd linux && ./build.sh                       # يطلع dist/nadeef-linux-amd64 و arm64
+scp dist/nadeef-linux-amd64 server:/tmp/nadeef
+ssh server sudo /tmp/nadeef install --auto-clean
+```
+
+### الأوامر
+
+| الأمر | إيش يسوي |
+|---|---|
+| `nadeef status` | حالة السيرفر الحين وأكثر البرامج استهلاكاً |
+| `nadeef history [--since 24h]` | السجل بالساعة، ومين استهلك وقت الذروة |
+| `nadeef incidents [--since 7d]` | كل مرة انضغط فيها السيرفر، مع السبب |
+| `nadeef why 03:12` | وش كان يصير ذاك الوقت وليش (أو رقم حادثة) |
+| `nadeef ports` / `sudo nadeef stop 3000` | البورتات المفتوحة وقفلها |
+| `sudo nadeef clean [--yes] [--all] [--projects]` | التنظيف (تقرير بدون `--yes`) |
+| `sudo nadeef install [--auto-clean]` / `uninstall` | تثبيت المراقبة كخدمة systemd |
+
+الصفحة والتنبيهات تتفعّل من `/etc/nadeef.conf` (`listen` و `web_password` و `webhook` و `telegram_*`).
 
 ---
 
@@ -147,6 +194,21 @@ Sources/Nadeef/
 assets/                الأيقونة وسكربت رسمها
 build-app.sh           يبني التطبيق ويوقّعه
 cleanup-caches.sh      نسخة سطر الأوامر
+
+linux/                 نسخة السيرفرات (Go)
+  main.go              الأوامر
+  sampler.go proc.go   قراءة /proc: المعالج والرام والـ PSI والأقراص، وتجميع العمليات (حاوية/خدمة/برنامج)
+  agent.go             المراقبة: كشف الحوادث، والحفظ، والتنبيهات
+  analyze.go           تحليل السبب: مين، وكم زاد، وتسريب ذاكرة، و OOM
+  store.go             السجل اليومي (JSON + gzip) والحوادث
+  cli.go               status و history و incidents و why
+  http.go web.go       /metrics و /api/* وصفحة الويب
+  web/index.html       صفحة الحوادث
+  ports.go             البورتات وقفلها
+  clean.go             التنظيف وقواعد الأمان
+  install.go           خدمات systemd
+  config.go            الإعدادات (/etc/nadeef.conf)
+  build.sh             يبني نسخ amd64 و arm64
 ```
 
 ---
@@ -161,3 +223,5 @@ cleanup-caches.sh      نسخة سطر الأوامر
 - **Ports**: every listening TCP port, with the app, language, framework and project folder. You can close one, a selection, or all of them, the right way for each kind (process, Homebrew service, Docker container).
 
 It needs no `sudo`, never touches system files, and shows a confirmation before any delete. Build it with `./build-app.sh --install` (macOS 14+, Swift 5.9+).
+
+**Linux server edition** (`linux/`): a single static Go binary with no dependencies. It samples the system every 5 seconds and keeps 30 days of history. When RAM, CPU or disk come under pressure, or the kernel kills a process (OOM), it records an incident with its likely cause: which container, service or program, how much it grew in the last 5 minutes, and signs of a memory leak, a sudden new job or multiplying workers. You get the history through `nadeef history`, `incidents` and `why <time>`, through an optional built-in web page (incidents, a clickable chart, optional password), through Slack/Discord/Telegram alerts, or through Grafana (`/metrics` or JSON). It also cleans Docker and developer caches safely and lists or stops open ports. Install with `sudo nadeef install`.

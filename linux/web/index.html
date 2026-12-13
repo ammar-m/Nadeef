@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نظيف</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1a1d23; --muted: #6b7280; --line: #e5e7eb;
+    --cpu: #2563eb; --mem: #d97706; --bad: #dc2626; --warn: #ea8a0c; --ok: #16a34a;
+    --band: rgba(220, 38, 38, .10); --hover: #f1f3f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --card: #171a21; --text: #e6e8eb; --muted: #8b93a1; --line: #262b35;
+      --cpu: #60a5fa; --mem: #fbbf24; --bad: #f87171; --warn: #fb923c; --ok: #4ade80;
+      --band: rgba(248, 113, 113, .13); --hover: #1e222b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.6 system-ui, "Segoe UI", "SF Arabic", "Noto Sans Arabic", Tahoma, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 60px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+  header h1 { font-size: 22px; margin: 0; }
+  .host { color: var(--muted); font-family: ui-monospace, monospace; direction: ltr; }
+  .live { margin-inline-start: auto; color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+  .dot.off { background: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  h2 { font-size: 16px; margin: 0 0 12px; display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
+  h2 .sub { font-weight: normal; color: var(--muted); font-size: 13px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .stat .label { color: var(--muted); font-size: 13px; }
+  .stat .val { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stat .extra { color: var(--muted); font-size: 12px; direction: ltr; text-align: right; }
+  .meter { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+  .meter i { display: block; height: 100%; border-radius: 3px; background: var(--ok); }
+  .seg { margin-inline-start: auto; display: flex; gap: 4px; }
+  .seg button { border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 8px;
+    padding: 3px 10px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+  .seg button.on { background: var(--text); color: var(--card); border-color: var(--text); }
+  .legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .legend span::before { content: ""; display: inline-block; width: 12px; height: 3px; border-radius: 2px;
+    background: var(--c); vertical-align: middle; margin-inline-end: 6px; }
+  .legend .band::before { height: 10px; background: var(--band); border: 1px solid var(--bad); }
+  #chart { position: relative; direction: ltr; }
+  #chart svg { display: block; width: 100%; cursor: crosshair; }
+  #chart text { fill: var(--muted); font-size: 11px; font-family: system-ui, sans-serif; }
+  .tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.12);
+    direction: rtl; min-width: 180px; display: none; z-index: 2; }
+  .tip b { font-variant-numeric: tabular-nums; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .empty { color: var(--muted); padding: 24px; text-align: center; }
+  .why { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; display: none; }
+  .why h3 { font-size: 14px; margin: 10px 0 4px; }
+  .why .close { float: left; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 18px; }
+  ul.reasons { list-style: none; padding: 0; margin: 4px 0; }
+  ul.reasons li { padding: 2px 0; }
+  ul.reasons li.detail { color: var(--muted); font-size: 12px; font-family: ui-monospace, monospace;
+    direction: ltr; text-align: right; padding-inline-start: 16px; word-break: break-all; }
+  .inc { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; overflow: hidden; }
+  .inc > button { all: unset; box-sizing: border-box; width: 100%; padding: 10px 12px; cursor: pointer;
+    display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: center; }
+  .inc > button:hover { background: var(--hover); }
+  .inc > button:focus-visible { outline: 2px solid var(--cpu); outline-offset: -2px; }
+  .tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; color: #fff; white-space: nowrap; }
+  .inc .sum { font-weight: 500; }
+  .inc .when { color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .open { color: var(--bad); font-weight: 600; }
+  .inc .body { display: none; padding: 4px 14px 12px; border-top: 1px solid var(--line); }
+  .inc.expanded .body { display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { padding: 5px 6px; text-align: right; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: normal; }
+  td.num { font-variant-numeric: tabular-nums; direction: ltr; text-align: left; white-space: nowrap; }
+  td.dir { color: var(--muted); font-family: ui-monospace, monospace; font-size: 12px; direction: ltr; text-align: right; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .cols { grid-template-columns: 1fr; } h2 .sub { order: 3; flex-basis: 100%; } .seg { flex-wrap: wrap; } td.dir, th.dir { display: none; } .inc > button { grid-template-columns: auto 1fr; } .inc .when { grid-column: 1 / -1; } }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>✨ نظيف</h1>
+    <span class="host" id="host"></span>
+    <span class="live"><span class="dot off" id="dot"></span><span id="updated">يتصل…</span></span>
+  </header>
+
+  <div class="stats" id="stats"></div>
+
+  <section class="card" style="margin-top:16px">
+    <h2>السجل <span class="sub">اضغط على أي نقطة في الرسم وأقول لك وش كان يصير</span>
+      <span class="seg" id="range">
+        <button data-h="6">6 ساعات</button><button data-h="24" class="on">24 ساعة</button><button data-h="168">7 أيام</button><button data-h="720">30 يوم</button>
+      </span>
+    </h2>
+    <div class="legend">
+      <span style="--c:var(--cpu)">المعالج</span>
+      <span style="--c:var(--mem)">الرام</span>
+      <span class="band">حادثة</span>
+    </div>
+    <div id="chart"><div class="tip" id="tip"></div></div>
+    <div class="why" id="why"></div>
+  </section>
+
+  <section class="card">
+    <h2>الحوادث <span class="sub" id="inc-count"></span>
+      <span class="seg" id="inc-range">
+        <button data-d="1">يوم</button><button data-d="7" class="on">أسبوع</button><button data-d="30">شهر</button>
+      </span>
+    </h2>
+    <div class="filters seg" id="kinds" style="margin-inline-start:0"></div>
+    <div id="incidents"></div>
+  </section>
+
+  <section class="card">
+    <h2>الحين <span class="sub">أكثر شي ياكل الموارد</span></h2>
+    <div class="cols">
+      <div><h3 style="font-size:14px;margin:0 0 6px">الرام</h3><table id="top-mem"></table></div>
+      <div><h3 style="font-size:14px;margin:0 0 6px">المعالج</h3><table id="top-cpu"></table></div>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const SVG = "http://www.w3.org/2000/svg";
+
+// Every piece of text from the server goes through textContent, never innerHTML:
+// process names and command lines come from whatever runs on the server.
+function el(tag, attrs, ...kids) {
+  const e = tag.startsWith("svg:") ? document.createElementNS(SVG, tag.slice(4)) : document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.setAttribute("class", v);
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "style" && typeof v === "object") Object.assign(e.style, v);
+    else e.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) e.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  return e;
+}
+
+const KINDS = {
+  mem: { name: "الرام", color: "#d97706" },
+  cpu: { name: "المعالج", color: "#2563eb" },
+  io: { name: "ضغط القرص", color: "#0d9488" },
+  disk: { name: "امتلاء القرص", color: "#64748b" },
+  oom: { name: "قتل برنامج (OOM)", color: "#dc2626" },
+};
+const GROUP_KIND = { c: "حاوية", s: "خدمة", p: "" };
+
+const pad = (n) => String(n).padStart(2, "0");
+const fmtTime = (t, sec) => { const d = new Date(t * 1000); return pad(d.getHours()) + ":" + pad(d.getMinutes()) + (sec ? ":" + pad(d.getSeconds()) : ""); };
+const fmtDate = (t) => { const d = new Date(t * 1000); return pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+const fmtWhen = (t) => fmtDate(t) + " " + fmtTime(t);
+function fmtBytes(b) {
+  if (b >= 2 ** 40) return (b / 2 ** 40).toFixed(1) + " TB";
+  if (b >= 2 ** 30) return (b / 2 ** 30).toFixed(1) + " GB";
+  if (b >= 2 ** 20) return Math.round(b / 2 ** 20) + " MB";
+  return Math.round(b / 1024) + " KB";
+}
+function fmtDur(s) {
+  if (s < 60) return s + " ثانية";
+  if (s < 3600) return Math.round(s / 60) + " دقيقة";
+  if (s < 86400) { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h + " ساعة" + (m ? " و " + m + " دقيقة" : ""); }
+  return Math.round(s / 86400) + " يوم";
+}
+const levelColor = (p, warn) => p >= warn ? "var(--bad)" : p >= warn * 0.8 ? "var(--warn)" : "var(--ok)";
+function groupLabel(g) {
+  const k = GROUP_KIND[g.kd] || "";
+  let s = (k ? k + " " : "") + g.n;
+  if (g.kd === "p" && g.dir && g.dir !== "/") s += " (" + g.dir.split("/").slice(-2).join("/") + ")";
+  return s;
+}
+async function get(url) { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error(r.status); return r.json(); }
+
+let info = { thresholds: { cpu: 90, mem: 90, disk: 90 } };
+let rangeHours = 24, incDays = 7, kindFilter = "";
+let rows = [], incidents = [];
+
+// ---------- live status ----------
+function stat(label, value, pctv, warn, extra) {
+  return el("div", { class: "stat" },
+    el("div", { class: "label" }, label),
+    el("div", { class: "val" }, value),
+    pctv == null ? null : el("div", { class: "meter" }, el("i", { style: { width: Math.min(100, pctv) + "%", background: levelColor(pctv, warn) } })),
+    extra ? el("div", { class: "extra" }, extra) : null);
+}
+
+async function refreshNow() {
+  let s;
+  try { s = await get("api/now"); } catch { $("#dot").className = "dot off"; $("#updated").textContent = "ما فيه اتصال"; return; }
+  if (!s.t) { $("#updated").textContent = "ينتظر أول قراءة…"; return; }
+  const age = Date.now() / 1000 - s.t;
+  $("#dot").className = age < 60 ? "dot" : "dot off";
+  $("#updated").textContent = "آخر قراءة " + fmtTime(s.t, true);
+  const memPct = s.mt ? 100 * s.mu / s.mt : 0;
+  const cards = [
+    stat("المعالج", s.cpu.toFixed(0) + "%", s.cpu, info.thresholds.cpu, "load " + s.load.toFixed(2) + " · " + s.ncpu + " cores"),
+    stat("الرام", memPct.toFixed(0) + "%", memPct, info.thresholds.mem, fmtBytes(s.mu) + " / " + fmtBytes(s.mt)),
+  ];
+  if (s.st) cards.push(stat("Swap", fmtBytes(s.su), 100 * s.su / s.st, 50, "من " + fmtBytes(s.st)));
+  if (s.psi && s.psi.m >= 0) cards.push(stat("الضغط (PSI)", Math.max(s.psi.c, s.psi.m, s.psi.i).toFixed(0) + "%", null, 0,
+    "cpu " + s.psi.c + "% · mem " + s.psi.m + "% · io " + s.psi.i + "%"));
+  for (const d of s.d || []) {
+    const p = 100 * d.u / (d.u + d.a);
+    cards.push(stat("القرص " + d.m, p.toFixed(0) + "%", p, info.thresholds.disk, "باقي " + fmtBytes(d.a)));
+  }
+  $("#stats").replaceChildren(...cards);
+
+  const table = (id, key, fmt) => {
+    const gs = [...(s.g || [])].sort((a, b) => key(b) - key(a)).filter((g) => key(g) > 0).slice(0, 6);
+    $(id).replaceChildren(...(gs.length ? gs.map((g) => el("tr", {},
+      el("td", { title: g.cmd || "" }, groupLabel(g), g.np > 1 ? el("span", { style: { color: "var(--muted)" } }, " ×" + g.np) : null),
+      el("td", { class: "num" }, fmt(g)))) : [el("tr", {}, el("td", { class: "empty" }, "ولا شي يذكر 👌"))]));
+  };
+  table("#top-mem", (g) => g.m, (g) => fmtBytes(g.m));
+  table("#top-cpu", (g) => g.c, (g) => g.c.toFixed(1) + "%");
+}
+
+// ---------- chart ----------
+function drawChart() {
+  const box = $("#chart");
+  box.querySelector("svg")?.remove();
+  if (!rows.length) {
+    box.querySelector(".empty")?.remove();
+    box.append(el("div", { class: "empty" }, "ما فيه سجل للفترة هذي بعد."));
+    return;
+  }
+  box.querySelector(".empty")?.remove();
+  const W = box.clientWidth, H = 260, L = 34, R = 8, T = 8, B = 24;
+  const t1 = Date.now() / 1000, t0 = t1 - rangeHours * 3600;
+  const x = (t) => L + (t - t0) / (t1 - t0) * (W - L - R);
+  const y = (v) => T + (1 - Math.min(100, Math.max(0, v)) / 100) * (H - T - B);
+  const svg = el("svg:svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "رسم المعالج والرام" });
+
+  for (const v of [0, 25, 50, 75, 100]) {
+    svg.append(el("svg:line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--line)" }));
+    svg.append(el("svg:text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, v + "%"));
+  }
+  const ticks = W < 500 ? 3 : 6;
+  for (let i = 0; i <= ticks; i++) {
+    const t = t0 + (t1 - t0) * i / ticks;
+    svg.append(el("svg:text", { x: x(t), y: H - 6, "text-anchor": i === 0 ? "start" : i === ticks ? "end" : "middle" },
+      rangeHours > 24 ? fmtDate(t) + " " + fmtTime(t) : fmtTime(t)));
+  }
+  for (const inc of incidents) {
+    const s = Math.max(inc.start, t0), e = Math.min(inc.end || t1, t1);
+    if (e < t0 || s > t1) continue;
+    const w = Math.max(3, x(e) - x(s));
+    const r = el("svg:rect", { x: x(s), y: T, width: w, height: H - T - B, fill: "var(--band)", style: { cursor: "pointer" } },
+      el("svg:title", {}, inc.summary));
+    r.addEventListener("click", (ev) => { ev.stopPropagation(); openIncident(inc.id); });
+    svg.append(r);
+  }
+  const lim = Math.min(info.thresholds.cpu, info.thresholds.mem);
+  svg.append(el("svg:line", { x1: L, x2: W - R, y1: y(lim), y2: y(lim), stroke: "var(--bad)", "stroke-dasharray": "4 4", opacity: .5 }));
+
+  // break the line where the agent was not running
+  const gaps = [];
+  for (let i = 1; i < rows.length; i++) gaps.push(rows[i].t - rows[i - 1].t);
+  const typical = gaps.sort((a, b) => a - b)[Math.floor(gaps.length / 2)] || 15;
+  const path = (key) => {
+    let d = "";
+    rows.forEach((r, i) => { d += (i && r.t - rows[i - 1].t <= typical * 4 ? "L" : "M") + x(r.t).toFixed(1) + " " + y(r[key]).toFixed(1); });
+    return d;
+  };
+  svg.append(el("svg:path", { d: path("mem_percent"), fill: "none", stroke: "var(--mem)", "stroke-width": 1.6, "stroke-linejoin": "round" }));
+  svg.append(el("svg:path", { d: path("cpu"), fill: "none", stroke: "var(--cpu)", "stroke-width": 1.6, "stroke-linejoin": "round" }));
+
+  const cursor = el("svg:line", { y1: T, y2: H - B, stroke: "var(--muted)", "stroke-width": 1, visibility: "hidden" });
+  const dotC = el("svg:circle", { r: 4, fill: "var(--cpu)", visibility: "hidden" });
+  const dotM = el("svg:circle", { r: 4, fill: "var(--mem)", visibility: "hidden" });
+  svg.append(cursor, dotC, dotM);
+  const tip = $("#tip");
+  const nearest = (px) => {
+    const t = t0 + (px - L) / (W - L - R) * (t1 - t0);
+    let best = rows[0];
+    for (const r of rows) if (Math.abs(r.t - t) < Math.abs(best.t - t)) best = r;
+    return best;
+  };
+  svg.addEventListener("mousemove", (ev) => {
+    const px = ev.clientX - svg.getBoundingClientRect().left;
+    const r = nearest(px);
+    for (const n of [cursor, dotC, dotM]) n.setAttribute("visibility", "visible");
+    cursor.setAttribute("x1", x(r.t)); cursor.setAttribute("x2", x(r.t));
+    dotC.setAttribute("cx", x(r.t)); dotC.setAttribute("cy", y(r.cpu));
+    dotM.setAttribute("cx", x(r.t)); dotM.setAttribute("cy", y(r.mem_percent));
+    tip.replaceChildren(
+      el("div", { style: { color: "var(--muted)" } }, fmtWhen(r.t)),
+      el("div", {}, "المعالج ", el("b", { style: { color: "var(--cpu)" } }, r.cpu.toFixed(0) + "%"), r.top_cpu && r.cpu >= 20 ? " · " + r.top_cpu : ""),
+      el("div", {}, "الرام ", el("b", { style: { color: "var(--mem)" } }, r.mem_percent.toFixed(0) + "%"), r.top_mem ? " · " + r.top_mem : ""),
+      el("div", { style: { color: "var(--muted)", marginTop: "4px" } }, "اضغط عشان تعرف ليش"));
+    tip.style.display = "block";
+    const left = Math.min(Math.max(0, x(r.t) + 12), W - tip.offsetWidth - 4);
+    tip.style.left = (x(r.t) + 12 + tip.offsetWidth > W ? x(r.t) - tip.offsetWidth - 12 : left) + "px";
+    tip.style.top = "10px";
+  });
+  svg.addEventListener("mouseleave", () => { tip.style.display = "none"; for (const n of [cursor, dotC, dotM]) n.setAttribute("visibility", "hidden"); });
+  svg.addEventListener("click", (ev) => {
+    const px = ev.clientX - svg.getBoundingClientRect().left;
+    const r = nearest(px), t = t0 + (px - L) / (W - L - R) * (t1 - t0);
+    if (Math.abs(r.t - t) > Math.max(typical * 4, (t1 - t0) / 100)) {
+      const box = $("#why");
+      box.style.display = "block";
+      box.replaceChildren(el("div", {}, "ما فيه سجل الساعة " + fmtWhen(t) + " — المراقبة كانت واقفة."));
+      return;
+    }
+    showWhy(r.t);
+  });
+  box.append(svg);
+}
+
+function reasonList(lines) {
+  return el("ul", { class: "reasons" }, (lines || []).map((l) =>
+    l.startsWith("   ↳") ? el("li", { class: "detail" }, l.replace(/^\s*↳\s*/, "")) : el("li", {}, "• " + l.trim())));
+}
+
+async function showWhy(t) {
+  const box = $("#why");
+  box.style.display = "block";
+  box.replaceChildren(el("div", { class: "hint" }, "يحلل…"));
+  let res;
+  try { res = await get("api/why?t=" + t); } catch (e) { box.replaceChildren(el("div", {}, "صار خطأ: " + e.message)); return; }
+  if (res.error) { box.replaceChildren(el("div", {}, res.error)); return; }
+  const s = res.sample;
+  const kids = [
+    el("button", { class: "close", "aria-label": "اقفل", onclick: () => { box.style.display = "none"; } }, "×"),
+    el("h2", {}, "الساعة " + fmtDate(s.t) + " " + fmtTime(s.t, true)),
+  ];
+  const near = incidents.filter((i) => i.start <= s.t + 60 && (i.end || Date.now() / 1000) >= s.t - 60);
+  for (const i of near) kids.push(el("div", { style: { color: "var(--bad)" } }, "⚠️ كانت فيه حادثة: " + i.summary));
+  for (const p of res.parts) {
+    kids.push(el("h3", {}, p.title + (p.pressure ? "" : " — عادي")));
+    if (p.pressure) {
+      kids.push(el("div", {}, p.summary), reasonList(p.reasons));
+    } else {
+      kids.push(el("div", { class: "hint", style: { marginTop: 0 } }, p.summary));
+      const top = (p.top || []).slice(0, 3);
+      if (top.length) kids.push(el("ul", { class: "reasons" }, top.map((g) =>
+        el("li", {}, "• " + groupLabel(g) + ": " + (p.kind === "cpu" ? g.c.toFixed(0) + "%" : p.kind === "mem" ? fmtBytes(g.m) : fmtBytes(g.r + g.w) + "/s")))));
+    }
+  }
+  box.replaceChildren(...kids);
+  box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+// ---------- incidents ----------
+function renderIncidents() {
+  const since = Date.now() / 1000 - incDays * 86400;
+  const list = incidents.filter((i) => (i.end === 0 || i.end >= since || i.start >= since));
+  const counts = {};
+  for (const i of list) counts[i.kind] = (counts[i.kind] || 0) + 1;
+  $("#kinds").replaceChildren(
+    el("button", { class: kindFilter === "" ? "on" : "", onclick: () => { kindFilter = ""; renderIncidents(); } }, "الكل " + list.length),
+    ...Object.keys(counts).map((k) => el("button", { class: kindFilter === k ? "on" : "", onclick: () => { kindFilter = k; renderIncidents(); } },
+      (KINDS[k]?.name || k) + " " + counts[k])));
+  const shown = list.filter((i) => !kindFilter || i.kind === kindFilter);
+  const open = list.filter((i) => i.end === 0).length;
+  $("#inc-count").textContent = list.length ? list.length + " حادثة" + (open ? " · " + open + " مستمرة الحين" : "") : "";
+  if (!shown.length) {
+    $("#incidents").replaceChildren(el("div", { class: "empty" }, "ما انضغط السيرفر في الفترة هذي 👌"));
+    return;
+  }
+  $("#incidents").replaceChildren(...shown.map((i) => {
+    const k = KINDS[i.kind] || { name: i.kind, color: "#64748b" };
+    const dur = i.end === 0 ? el("span", { class: "open" }, "🔴 مستمرة") : i.kind === "oom" ? "لحظة" : fmtDur(i.end - i.start);
+    const item = el("div", { class: "inc", id: "inc-" + i.id });
+    const body = el("div", { class: "body" },
+      el("div", { class: "hint" }, "بدأت " + fmtWhen(i.start) + (i.end ? " · انتهت " + fmtWhen(i.end) : "") +
+        (i.kind !== "oom" ? " · الذروة " + i.peak.toFixed(0) + "% الساعة " + fmtTime(i.peak_at, true) : "") + " · " + i.id),
+      el("h3", { style: { fontSize: "14px", margin: "10px 0 4px" } }, "ليش؟"),
+      reasonList(i.reasons),
+      (i.top || []).length ? el("table", { style: { marginTop: "8px" } },
+        el("tr", {}, el("th", {}, "وقت الذروة"), el("th", {}, "الرام"), el("th", {}, "المعالج"), el("th", { class: "dir" }, "المجلد")),
+        i.top.map((g) => el("tr", {},
+          el("td", { title: g.cmd || "" }, groupLabel(g), g.np > 1 ? " ×" + g.np : ""),
+          el("td", { class: "num" }, fmtBytes(g.m)),
+          el("td", { class: "num" }, g.c.toFixed(0) + "%"),
+          el("td", { class: "dir" }, g.dir || "")))) : null,
+      el("div", { style: { marginTop: "8px" } },
+        el("button", { class: "seg-btn", style: { font: "inherit", fontSize: "13px", cursor: "pointer", border: "1px solid var(--line)", background: "transparent", color: "var(--text)", borderRadius: "8px", padding: "3px 10px" },
+          onclick: () => showWhy(i.peak_at || i.start) }, "وش كان يصير وقت الذروة؟")));
+    const head = el("button", { "aria-expanded": "false", onclick: () => {
+        const on = item.classList.toggle("expanded"); head.setAttribute("aria-expanded", on); } },
+      el("span", { class: "tag", style: { background: k.color } }, k.name),
+      el("span", { class: "sum" }, i.summary),
+      el("span", { class: "when" }, fmtWhen(i.start), " · ", dur));
+    item.append(head, body);
+    return item;
+  }));
+}
+
+function openIncident(id) {
+  const n = document.getElementById("inc-" + id);
+  if (!n) { incDays = 30; setOn("#inc-range", "30"); renderIncidents(); return openIncident(id); }
+  n.classList.add("expanded");
+  n.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function setOn(sel, val) { for (const b of document.querySelectorAll(sel + " button")) b.classList.toggle("on", (b.dataset.h || b.dataset.d) === val); }
+
+async function refreshHistory() {
+  const to = Date.now(), from = to - Math.max(rangeHours, 30 * 24) * 3600e3;
+  const [series, incs] = await Promise.all([
+    get("api/series?from=" + (to - rangeHours * 3600e3) + "&to=" + to + "&points=" + Math.min(1200, Math.max(200, $("#chart").clientWidth))),
+    get("api/incidents?from=" + from + "&to=" + to),
+  ]).catch(() => [rows, incidents]);
+  rows = series || [];
+  incidents = incs || [];
+  drawChart();
+  renderIncidents();
+}
+
+$("#range").addEventListener("click", (e) => {
+  if (!e.target.dataset.h) return;
+  rangeHours = +e.target.dataset.h; setOn("#range", e.target.dataset.h); refreshHistory();
+});
+$("#inc-range").addEventListener("click", (e) => {
+  if (!e.target.dataset.d) return;
+  incDays = +e.target.dataset.d; setOn("#inc-range", e.target.dataset.d); renderIncidents();
+});
+let resizeTimer;
+addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawChart, 150); });
+
+(async () => {
+  try { info = await get("api/info"); $("#host").textContent = info.host; document.title = "نظيف · " + info.host; } catch {}
+  await Promise.all([refreshNow(), refreshHistory()]);
+  setInterval(refreshNow, 5000);
+  setInterval(refreshHistory, 60000);
+})();
+</script>
+</body>
+</html>
